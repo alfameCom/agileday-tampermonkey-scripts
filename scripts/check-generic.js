@@ -36,7 +36,8 @@ const RULES = [
   },
   {
     name: 'organisation-specific SaaS tenant address',
-    re: /\b[a-z0-9][a-z0-9-]*\.(atlassian\.net|sharepoint\.com|slack\.com|visualstudio\.com|zendesk\.com|my\.salesforce\.com)\b/gi,
+    // app.slack.com is Slack's shared web client, not an organisation's workspace.
+    re: /\b(?!app\.slack\.com\b)[a-z0-9][a-z0-9-]*\.(atlassian\.net|sharepoint\.com|slack\.com|visualstudio\.com|zendesk\.com|my\.salesforce\.com)\b/gi,
   },
   {
     name: 'e-mail address (example.com/org/net and GitHub noreply addresses are allowed)',

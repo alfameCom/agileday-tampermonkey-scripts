@@ -31,7 +31,8 @@ package manager and no dependencies. `lib/pj-health.js` is shared and loaded wit
 4. **Prefix everything you add with `pj-`**: classes, ids, `data-pj-*` attributes,
    `localStorage`/`sessionStorage` keys, CSS custom properties.
 5. **Keep the metadata block uniform**: `@namespace alfameCom.agileday-tampermonkey-scripts`,
-   `@match https://*.agileday.io/*` (never one organisation's subdomain), `@grant none`
+   `@match https://*.agileday.io/*` (never one organisation's subdomain; the only other
+   site allowed is `https://app.slack.com/*` in `agileday-unlock-request`), `@grant none`
    unless a `GM_*` API is required, `@run-at document-idle`, and `@updateURL` /
    `@downloadURL` / `@require` pointing to
    `https://raw.githubusercontent.com/alfameCom/agileday-tampermonkey-scripts/main/…`.

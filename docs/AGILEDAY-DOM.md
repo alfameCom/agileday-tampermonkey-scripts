@@ -35,6 +35,7 @@ before a larger change to the time card or My hours is always welcome, but not e
 | Week status chip outside the table (`Unsubmitted`, `Submitted`, `Approved`, …) next to the `Submit` button | unsubmitted, accordion |
 | Time card: the task row component's props `row.row.task.billable` (five components above the `tr`), or another object with a boolean `billable` / `isBillable` in the fiber props between the row's first cell and up to six components above the `tr` | billable-colors |
 | My hours: DataGrid `apiRef` and the date range picker's `onChange`/`onAccept`, reached through React fiber props | my-hours |
+| Time card: notice text `Week frozen`; component props `isFrozen` (boolean) and `freezesAt`; the signed-in employee's record in a hook's state (`data` with `supervisorId`, `supervisor { id, name }`, `firstName`) | unlock-request |
 
 The React fiber rows are the ones we know are fragile. The My hours one has DOM
 fallbacks, but they are weaker; unsubmitted has none and simply stays off when the props
@@ -48,7 +49,9 @@ attributes on the hour cells. See [UX gaps](#ux-gaps-the-scripts-fill).
   missing or containing `week`). Health checks run only here, except for my-hours.
 - **My hours:** `/hours?tab=hoursActuals`. `agileday-my-hours` is active only here and
   removes everything it added when you leave the tab.
-- Every script matches `https://*.agileday.io/*` and runs at `document-idle`. Apart from
+- Every script matches `https://*.agileday.io/*` and runs at `document-idle`, except
+  unlock-request, which also matches `https://app.slack.com/*` and runs at
+  `document-start` (its Agileday part waits for `DOMContentLoaded`). Apart from
   my-hours, the scripts do not check the route themselves: they act wherever their
   selectors match, and re-run on DOM mutations (debounced 100–200 ms) because Agileday is
   a single-page app.
@@ -214,6 +217,32 @@ Locks the time card rows of projects that have no allocation.
   stopped in the capture phase.
 - When the chip disappears, the script restores the inputs it locked.
 - Health check: project rows exist.
+
+### agileday-unlock-request
+
+Adds an unlock request button to the frozen-week notice and fills the request into
+Slack's message field in the browser. Changes no Agileday data; sends nothing itself.
+
+- Placement: a leaf `p` / `h6` / `span` with the exact text `Week frozen`; the notice is
+  its nearest ancestor (up to four levels) that contains an `svg` (the lock icon). The
+  button is appended there and removed when the text disappears.
+- Frozen state: a component's props with a boolean `isFrozen` and `freezesAt`, found by
+  walking the React fiber tree from the time card table (health check only; results are
+  cached for a few seconds).
+- Supervisor: the signed-in employee's record in a hook's `memoizedState.data` with
+  `supervisorId`, `supervisor` (`id`, `name`) and `firstName`. The Slack address is stored
+  per `supervisorId`.
+- Week: the `week` URL parameter (`YYYY-MM-DD`), or the earliest date of the hour inputs'
+  `data-testid`; the link in the message is `/hours?month=<first day of the month>&week=<Monday>`.
+- Slack: accepts `https://app.slack.com/client/T…/<conversation>`. The browser option
+  opens it with `#pj-unlock-msg=<message>`; on `app.slack.com` the script reads and
+  removes the fragment at `document-start` (and on `hashchange`), waits up to 30 s for
+  `[data-qa="message_input"] [contenteditable="true"]` (or `.ql-editor`) while the path
+  contains the requested conversation id, and writes the text with a synthetic `paste`
+  event, falling back to `document.execCommand('insertText')`. The app option opens
+  `slack://channel?team=T…&id=<conversation>`.
+- Health checks: the frozen-state props exist on the time card, the *Week frozen* notice
+  is found on a frozen week, and the employee record with a supervisor field exists.
 
 ### agileday-unsubmitted
 
@@ -386,6 +415,7 @@ All keys start with `pj-`.
 | `pj-myhours-cols` | localStorage | my-hours |
 | `pj-demo-map-v2` | localStorage | demo-mode (removes the older `pj-demo-map`) |
 | `pj-unsub-snapshots` | localStorage | unsubmitted |
+| `pj-unlock-slack` | localStorage | unlock-request (Slack conversation address per supervisor id) |
 | `pj-demo` | sessionStorage | demo-mode |
 | `pj-health-dismissed` | sessionStorage | `lib/pj-health.js` |
 

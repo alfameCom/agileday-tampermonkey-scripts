@@ -29,6 +29,7 @@ misbehaves, disable it in Tampermonkey and Agileday is back to normal.
     [plain-task-names](#agileday-plain-task-names) ·
     [merge-task-rows](#agileday-merge-task-rows) ·
     [lock-unplanned](#agileday-lock-unplanned) ·
+    [unlock-request](#agileday-unlock-request) ·
     [unsubmitted](#agileday-unsubmitted) ·
     [billable-colors](#agileday-billable-colors) ·
     [repeat-task](#agileday-repeat-task)
@@ -62,6 +63,7 @@ misbehaves, disable it in Tampermonkey and Agileday is back to normal.
 | `agileday-plain-task-names` | Task rows with hours this week show the task name as plain text instead of a dropdown. | [install](https://raw.githubusercontent.com/alfameCom/agileday-tampermonkey-scripts/main/agileday-plain-task-names.user.js) |
 | `agileday-merge-task-rows` | Shows the rows of the same task as one row; clicking a day opens its entries in a dialog, where a new entry gets its own row with the same task automatically. | [install](https://raw.githubusercontent.com/alfameCom/agileday-tampermonkey-scripts/main/agileday-merge-task-rows.user.js) |
 | `agileday-lock-unplanned` | Locks projects without an allocation (*UNPLANNED*): no hours can be entered and no tasks added. | [install](https://raw.githubusercontent.com/alfameCom/agileday-tampermonkey-scripts/main/agileday-lock-unplanned.user.js) |
+| `agileday-unlock-request` | On a frozen week, a button that opens a Slack direct message to your supervisor (from Agileday) with a ready unlock request; you review and send it. | [install](https://raw.githubusercontent.com/alfameCom/agileday-tampermonkey-scripts/main/agileday-unlock-request.user.js) |
 | `agileday-unsubmitted` | On an *UNSUBMITTED* week, shows what has changed since the last submit (new, changed, deleted entries) and reverts changes; otherwise shows what Submit will send. | [install](https://raw.githubusercontent.com/alfameCom/agileday-tampermonkey-scripts/main/agileday-unsubmitted.user.js) |
 | `agileday-billable-colors` | Marks non-billable tasks (orange edge and tint, a "no €" sign) and billable tasks (teal edge) so they are not mixed up. | [install](https://raw.githubusercontent.com/alfameCom/agileday-tampermonkey-scripts/main/agileday-billable-colors.user.js) |
 | `agileday-repeat-task` | A row added with *Add task* gets the same task as the row above it, instead of whatever task Agileday picks. | [install](https://raw.githubusercontent.com/alfameCom/agileday-tampermonkey-scripts/main/agileday-repeat-task.user.js) |
@@ -233,6 +235,38 @@ that hides it. Hiding is temporary: reloading the page brings the notice back.
 - When the project gets an allocation and the chip disappears, the lock is removed.
 - `agileday-drag-clone` and `agileday-merge-task-rows` respect the lock. Agileday's own
   **Copy previous** and **Fill allocation** do not go through the script.
+
+### agileday-unlock-request
+
+![A frozen week with the unlock button in the notice and the request dialog open (demo mode)](img/time-card-unlock-request.png)
+
+- On a frozen week, Agileday shows *Week frozen – Contact your team lead if you need to
+  make changes*. This script adds a **Pyydä avausta Slackissä** ("Request unlock in
+  Slack") button to that notice.
+- The dialog shows your supervisor as set in Agileday, the week and a ready message
+  (week number, dates, an optional reason and a link to the week). *Syy (valinnainen)* =
+  "Reason (optional)", *Viesti* = "Message".
+- **Avaa selaimessa** ("Open in browser") opens the direct message with your supervisor
+  in Slack in the browser (`app.slack.com`), and the same script writes the message into
+  Slack's message field. **Nothing is sent automatically:** review it and press Enter.
+- **Avaa sovelluksessa** ("Open in app") opens the same conversation in the Slack desktop
+  app and copies the message to the clipboard; paste it with Cmd/Ctrl+V. **📋 Kopioi**
+  ("Copy") in the message box copies it at any time.
+- **The first time**, the dialog asks for the address of your direct message with your
+  supervisor: open Slack in the browser, open the conversation and copy
+  `https://app.slack.com/client/T…/D…` from the address bar. It is saved in your browser
+  per supervisor, so you are asked again if your supervisor changes in Agileday.
+  **Vaihda osoite** ("Change address") changes it.
+- No network requests and no Slack token: the supervisor and the week's frozen state come
+  from data the page has already loaded. On Slack's page, the script only takes the
+  message from the end of the address (`#pj-unlock-msg=…`, removed at once) and writes it
+  into the message field, and only if the requested conversation is open and the field is
+  empty.
+- In demo mode (`agileday-demo-mode`) the supervisor is "John Smith" and the link uses
+  `<organisation>.agileday.io`, also in the copied and written message; the dialog warns
+  not to send it.
+- The button relies on the English notice text *Week frozen*; with Agileday in another
+  language it does not appear.
 
 ### agileday-unsubmitted
 
