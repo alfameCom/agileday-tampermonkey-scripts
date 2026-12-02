@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Agileday: UNPLANNED-projektit lukkoon
 // @namespace    alfameCom.agileday-tampermonkey-scripts
-// @version      0.1.1
+// @version      0.1.2
 // @description  Time reporting: projekteihin, joilla ei ole allokaatiota (UNPLANNED), ei voi kirjata tunteja eikä lisätä taskeja
 // @match        https://*.agileday.io/*
 // @grant        none

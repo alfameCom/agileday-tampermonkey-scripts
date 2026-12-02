@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Agileday: Reported hours -rivi pysyy näkyvissä
 // @namespace    alfameCom.agileday-tampermonkey-scripts
-// @version      0.2.0
+// @version      0.2.1
 // @description  Time reporting: Reported hours / Flex time -yhteenvetorivi kulkee Submit-palkin yläpuolella rullatessa
 // @match        https://*.agileday.io/*
 // @grant        none

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Agileday: saman taskin rivit yhdeksi
 // @namespace    alfameCom.agileday-tampermonkey-scripts
-// @version      0.1.2
+// @version      0.2.3
 // @description  Time reporting: saman projektin saman taskin rivit näkyvät yhtenä rivinä; päivän useat kirjaukset summana, ja klikkaus avaa ne erillisinä kohtina muokattavaksi
 // @match        https://*.agileday.io/*
 // @grant        none
@@ -30,8 +30,8 @@
 
   const health = pjHealth('agileday-merge-task-rows', {
     checks: {
-      'taskin valinta taskiriveillä (tr[data-testid="task-row"] [data-testid^="task-autocomplete-"])': () =>
-        pjHealth.tableHasInputs() ? !!document.querySelector(`${ROW} ${PICKER} input`) : null,
+      'taskin nimi taskiriveillä (valikko [data-testid^="task-autocomplete-"] tai teksti)': () =>
+        pjHealth.tableHasInputs() ? [...document.querySelectorAll(ROW)].some((tr) => taskNameOf(tr)) : null,
     },
   });
 
@@ -109,8 +109,9 @@
     }
     .pj-merge-btn:disabled { opacity: .45; cursor: default; }
     /* Pois käytöstä oleva nappi ei saa hiiritapahtumia: vihje on kääreessä. */
-    .pj-merge-addwrap[title]:not([title=""]) { cursor: help; }
-    .pj-merge-addwrap[title]:not([title=""]) .pj-merge-btn { pointer-events: none; }
+    /* Selite näkyy myös estetyn napin päällä (disabled-nappi ei saa hiiren tapahtumia). */
+    .pj-merge-addwrap[title]:not([title=""]):has(.pj-merge-btn:disabled) { cursor: help; }
+    .pj-merge-addwrap[title]:not([title=""]) .pj-merge-btn:disabled { pointer-events: none; }
     .pj-merge-btn.pj-primary { background: #7e22ce; border-color: #7e22ce; color: #fff; font-weight: 600; }
     .pj-merge-msg { margin-top: 8px; color: rgb(185, 28, 28); }
   `;
@@ -150,17 +151,29 @@
   const fmtCell = (min) => (Number.isNaN(min) ? '?' : `${pad(Math.floor(min / 60))}:${pad(min % 60)}`);
   const fmtTotal = (min) => (Number.isNaN(min) ? '?' : `${Math.floor(min / 60)}:${pad(min % 60)} h`);
 
+  // Agileday näyttää lähetettyjen rivien taskin pelkkänä tekstinä ilman
+  // valikkoa; silloin nimi on rivin ensimmäisen solun teksti. Demotilassa
+  // agileday-demo-mode jättää oikean nimen attribuuttiin data-pj-task-orig.
+  function taskNameOf(tr) {
+    const v = tr.querySelector(`${PICKER} input`)?.value.trim();
+    if (v) return v;
+    const cell = tr.cells[0];
+    if (!cell || cell.querySelector(PICKER)) return '';
+    return (cell.getAttribute('data-pj-task-orig') || cell.textContent).replace(/\u200b/g, '').trim();
+  }
+
   const locked = (input) => input.disabled || input.readOnly;
   const commentOf = (td) => td.querySelector(`${COMMENT_BTN} svg[aria-label]`)?.getAttribute('aria-label')?.trim() || '';
 
   function taskName(tr) {
     const picker = tr.querySelector(PICKER);
-    if (!picker) return '';
-    // Demotilassa näytetään korvaava nimi, jos agileday-demo-mode on antanut sellaisen.
+    // Demotilassa näytetään korvaava nimi: valikkorivillä agileday-demo-moden
+    // attribuutista, tekstirivillä solun (jo korvattu) teksti.
     if (document.documentElement.hasAttribute('data-pj-demo')) {
+      if (!picker) return tr.cells[0]?.textContent.replace(/\u200b/g, '').trim() || 'Task';
       return picker.parentElement?.getAttribute('data-pj-demo-text') || 'Task';
     }
-    return picker.querySelector('input')?.value.trim() || '';
+    return taskNameOf(tr);
   }
 
   // ---- Ryhmittely ----
@@ -168,12 +181,12 @@
   // Ryhmä = saman projektin peräkkäiset taskirivit, joilla on sama task ja
   // tunteja tällä viikolla. Tunnittomat rivit (esim. juuri lisätty) eivät
   // yhdisty, mutta ne kelpaavat uusien kirjausten paikoiksi.
-  function collectGroups() {
+  function allGroups() {
     const groups = new Map();
     let project = -1;
     for (const tr of document.querySelectorAll(`${PROJECT}, ${ROW}`)) {
       if (tr.matches(PROJECT)) { project++; continue; }
-      const name = tr.querySelector(`${PICKER} input`)?.value.trim();
+      const name = taskNameOf(tr);
       if (!name) continue;
       const key = `${project}\u0000${name}`;
       if (!groups.has(key)) groups.set(key, { rows: [], spare: [] });
@@ -184,8 +197,12 @@
       const focused = tr.contains(document.activeElement);
       (filled && (!focused || !g.rows.length) ? g.rows : g.spare).push(tr);
     }
-    return [...groups.values()].filter((g) => g.rows.length > 1);
+    return [...groups.values()];
   }
+
+  const collectGroups = () => allGroups().filter((g) => g.rows.length > 1);
+  const groupOf = (tr) => allGroups().find((g) => g.rows.includes(tr) || g.spare.includes(tr));
+  const primaryOf = (g) => g.rows[0] || g.spare[0];
 
   // Päivän solut kaikilta ryhmän riveiltä (myös tunnittomilta), sarakkeittain.
   function daySlots(g, col) {
@@ -214,6 +231,16 @@
     if (modalOpen || document.body.classList.contains('pj-merge-saving')) return;
     const keep = new Set();
     const mark = (el, name, value = '') => { setAttr(el, name, value); keep.add(el); };
+
+    // Saman taskin tunnittomat rivit piiloon, kun taskilla on tunnillinen rivi:
+    // ikkuna käyttää ne uusien kirjausten paikkoina ja lisää tarvittaessa uuden.
+    // Fokuksessa olevaa riviä ei piiloteta kesken muokkauksen.
+    for (const g of allGroups()) {
+      if (!g.rows.length) continue;
+      for (const tr of g.spare) {
+        if (!tr.contains(document.activeElement) && isEmptyRow(tr)) mark(tr, A_HIDDEN);
+      }
+    }
 
     for (const g of collectGroups()) {
       const [primary, ...rest] = g.rows;
@@ -296,24 +323,54 @@
     }
   }
 
-  document.addEventListener('click', health.guard('solun klikkaus', (e) => {
-    const ov = e.target.closest?.('.pj-merge-cell');
-    if (!ov || e.altKey) return;
+  // Taskirivin tuntisolu, jonka klikkaus avaa modaalin: rivillä on task ja
+  // solussa tuntikenttä. Alt+klikkaus menee suoraan Agiledayn kenttään.
+  function clickedCell(e) {
+    // Vain käyttäjän omat klikkaukset: skripti itse klikkaa tallennettaessa
+    // solun kommenttinappia, eikä sitä saa kaapata.
+    if (!e.isTrusted || e.altKey || modalOpen || e.button > 0) return null;
+    if (e.target.closest?.('.pj-merge-cell')) return e.target.closest('td');
+    const td = e.target.closest?.('td');
+    const tr = td?.parentElement;
+    if (!tr?.matches(ROW) || !td.querySelector(INPUT) || !taskNameOf(tr)) return null;
+    return td;
+  }
+
+  // Avataan jo pointerdownissa: Agileday fokusoi kentän siinä, ja lukitulle
+  // (disabled) kentälle selain ei lähetä click-tapahtumaa lainkaan.
+  document.addEventListener('pointerdown', health.guard('solun klikkaus', (e) => {
+    const td = clickedCell(e);
+    if (!td) return;
     e.preventDefault();
     e.stopPropagation();
-    ov.pjOpen?.();
+    const g = groupOf(td.parentElement);
+    if (g) openModal(g, td.cellIndex);
   }), true);
-  // Agileday fokusoi kentän jo pointerdownissa.
-  document.addEventListener('pointerdown', (e) => {
-    if (e.target.closest?.('.pj-merge-cell') && !e.altKey) { e.preventDefault(); e.stopPropagation(); }
+  // Saman painalluksen click ei saa päätyä Agiledayn kenttään.
+  document.addEventListener('click', (e) => {
+    const td = e.target.closest?.('td');
+    if (e.isTrusted && !e.altKey && td?.parentElement?.matches(ROW) && td.querySelector(INPUT) && taskNameOf(td.parentElement)) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
   }, true);
 
   // ---- Modaali ----
 
+  // Päivä näytettäväksi ("ti 1.12.2026") tuntikentän data-testid:n päivämäärästä.
+  // (Kentän aria-label on nykyään "Hours: task, asiakas / projekti, …, Tuesday,
+  // 1 December 2026", joten sitä ei käytetä.)
+  function dayLabel(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+    if (!m) return '';
+    const d = new Date(+m[1], m[2] - 1, +m[3]);
+    return `${['su', 'ma', 'ti', 'ke', 'to', 'pe', 'la'][d.getDay()]} ${+m[3]}.${+m[2]}.${m[1]}`;
+  }
+
   function openModal(g, col) {
-    const primary = g.rows[0];
+    const primary = primaryOf(g);
     const slots = daySlots(g, col);
-    const dateLabel = (slots[0]?.input.getAttribute('aria-label') || '').replace(/^Hours for\s*/i, '');
+    const dateLabel = dayLabel((/(\d{4}-\d{2}-\d{2})$/.exec(slots[0]?.input.dataset.testid || '') || [])[1]);
 
     const items = slots
       .filter((s) => s.input.value.trim())
@@ -321,6 +378,9 @@
     for (const it of items) it.orig = { hours: it.hours, comment: it.comment };
     const used = new Set(items.map((it) => it.slot));
     const freeSlot = () => slots.find((s) => !used.has(s) && !s.input.value.trim() && !locked(s.input));
+    // Ilman vapaata riviä uusi kirjaus tehdään tallennettaessa uudelle riville
+    // (projektin Add task + sama task).
+    const canAddRow = !!addTaskButton(projectOf(primary));
 
     modalOpen = true;
     const back = document.createElement('div');
@@ -365,16 +425,16 @@
       for (const it of items) if (!it.removed) min += minutes(it.hours);
       total.textContent = `Yhteensä ${fmtTotal(min)}`;
       const free = freeSlot();
-      add.disabled = !free;
-      addWrap.title = free ? '' : 'Jokainen kirjaus tarvitsee Agiledayssa oman rivin, ja tämän '
-        + 'taskin kaikilla riveillä on jo kirjaus tälle päivälle. Lisää sama task projektin '
-        + 'Add task -napista, niin uusi kirjaus voidaan tehdä sille.';
+      add.disabled = !free && !canAddRow;
+      addWrap.title = free || !canAddRow ? '' : 'Tallennettaessa projektiin lisätään uusi rivi '
+        + 'samalla taskilla, koska jokainen kirjaus tarvitsee Agiledayssa oman rivin.';
+      if (!free && !canAddRow) addWrap.title = 'Uutta riviä ei voi lisätä (projektin Add task ei ole käytettävissä).';
     }
 
     function renderItem(it) {
       const row = document.createElement('div');
       row.className = 'pj-merge-item';
-      const isLocked = locked(it.slot.input);
+      const isLocked = !!it.slot && locked(it.slot.input);
       if (isLocked) row.classList.add('pj-locked');
       const hrs = document.createElement('input');
       hrs.placeholder = 'hh:mm';
@@ -391,11 +451,14 @@
       x.title = 'Poista kirjaus';
       x.disabled = isLocked;
       hrs.addEventListener('input', () => { it.hours = hrs.value.trim(); updateTotal(); });
+      hrs.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); save.click(); }
+      });
       com.addEventListener('input', () => { it.comment = com.value.trim(); });
       x.addEventListener('click', () => {
         if (!it.orig) { // uusi, tallentamaton: pois listasta
           items.splice(items.indexOf(it), 1);
-          used.delete(it.slot);
+          if (it.slot) used.delete(it.slot);
           row.remove();
         } else {
           it.removed = !it.removed;
@@ -412,15 +475,19 @@
     for (const it of items) renderItem(it);
     updateTotal();
 
-    add.addEventListener('click', () => {
-      const slot = freeSlot();
-      if (!slot) return;
+    function addItem() {
+      const slot = freeSlot() || null;
+      if (!slot && !canAddRow) return null;
       const it = { slot, hours: '', comment: '', orig: null };
-      used.add(slot);
+      if (slot) used.add(slot);
       items.push(it);
-      renderItem(it).focus();
+      const el = renderItem(it);
       updateTotal();
-    });
+      return el;
+    }
+    add.addEventListener('click', () => addItem()?.focus());
+    // Tyhjä päivä: valmiiksi yksi uusi kirjaus.
+    if (!items.length) addItem();
 
     function close() {
       back.remove();
@@ -438,7 +505,7 @@
 
     save.addEventListener('click', health.guard('tallennus', async () => {
       const changes = items.filter((it) => {
-        if (locked(it.slot.input)) return false;
+        if (it.slot && locked(it.slot.input)) return false;
         if (it.removed) return true;
         if (!it.orig) return !!it.hours;
         return it.hours !== it.orig.hours || it.comment !== it.orig.comment;
@@ -451,8 +518,11 @@
       msg.textContent = '';
       document.body.classList.add('pj-merge-saving');
       try {
+        // Olemassa olevat ensin: uuden rivin lisääminen piirtää taulukon uudelleen.
+        changes.sort((a, b) => (a.slot ? 0 : 1) - (b.slot ? 0 : 1));
         for (const it of changes) {
           save.textContent = `Tallennetaan ${changes.indexOf(it) + 1}/${changes.length}…`;
+          if (!it.slot) it.slot = await createSlot(primary, col);
           await writeEntry(it);
         }
         close();
@@ -469,6 +539,84 @@
 
     document.body.appendChild(back);
     (list.querySelector('input:not([readonly])') || save).focus();
+  }
+
+  // ---- Uusi rivi samalla taskilla ----
+
+  function projectOf(tr) {
+    let p = tr;
+    while (p && !p.matches(PROJECT)) p = p.previousElementSibling;
+    return p;
+  }
+
+  function projectRows(pr) {
+    const rows = [];
+    for (let tr = pr.nextElementSibling; tr && !tr.matches(PROJECT); tr = tr.nextElementSibling) {
+      if (tr.matches(ROW)) rows.push(tr);
+    }
+    return rows;
+  }
+
+  // Projektirivin Add task -nappi; agileday-lock-unplanned lukitsee sen UNPLANNED-projekteissa.
+  function addTaskButton(pr) {
+    if (!pr) return null;
+    return [...pr.querySelectorAll('button')].find((b) =>
+      /\badd task\b/i.test(b.textContent.replace(/\s+/g, ' ')) && !b.disabled
+      && !b.classList.contains('pj-unplanned-addtask')) || null;
+  }
+
+  function isEmptyRow(tr) {
+    return [...tr.querySelectorAll(INPUT)].every((i) => !i.value.trim());
+  }
+
+  // MUI Autocompleten vaihtoehdot: valikon id on kentän aria-controls-attribuutissa.
+  function matchOption(input, names) {
+    const id = input.getAttribute('aria-controls');
+    const list = (id && document.getElementById(id)) || document.querySelector('[role="listbox"]');
+    const opts = list ? [...list.querySelectorAll('[role="option"]')] : [];
+    const norm = (el) => el.textContent.replace(/\s+/g, ' ').trim();
+    for (const name of names) {
+      const exact = opts.find((o) => norm(o) === name);
+      if (exact) return exact;
+    }
+    // Vaihtoehdossa voi olla nimen lisäksi muuta tekstiä; kelpaa vain yksiselitteinen osuma.
+    const partial = opts.filter((o) => names.some((n) => norm(o).includes(n)));
+    return partial.length === 1 ? partial[0] : null;
+  }
+
+  async function createSlot(primary, col) {
+    const pr = projectOf(primary);
+    const btn = addTaskButton(pr);
+    if (!btn) throw domError('projektin Add task -nappia ei löytynyt');
+    // Oikea nimi valintaan; demotilassa valikossa voi näkyä korvaava nimi.
+    const names = [...new Set([taskNameOf(primary), taskName(primary)].filter(Boolean))];
+    const before = new Set(projectRows(pr));
+    btn.click();
+    const tr = await waitFor(() => pr.isConnected && projectRows(pr).find((r) =>
+      !before.has(r) && r.querySelector(`${PICKER} input`) && isEmptyRow(r)), 4000);
+    if (!tr) throw domError('Add task ei tuonut uutta riviä');
+    // Annetaan Agiledayn ensin asettaa oma oletustaskinsa.
+    await sleep(300);
+    const input = tr.querySelector(`${PICKER} input`);
+    if (!input) throw domError('uuden rivin taskivalikkoa ei löytynyt');
+    if (input.value.trim() !== names[0]) {
+      input.focus();
+      setNativeValue(input, names[0]);
+      const opt = await waitFor(() => input.isConnected && matchOption(input, names));
+      if (!opt) {
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        input.blur();
+        throw domError(`taskia "${names[0]}" ei löytynyt uuden rivin taskivalikosta`);
+      }
+      opt.click();
+      const ok = await waitFor(() => input.isConnected && input.value.trim() === names[0], 1500);
+      if (input.isConnected && document.activeElement === input) input.blur();
+      if (!ok) throw domError('taskin valinta uudelle riville ei tarttunut');
+    }
+    const td = tr.cells[col];
+    const hours = td?.querySelector(INPUT);
+    if (!hours || locked(hours)) throw domError('uuden rivin tuntisolua ei löytynyt');
+    return { tr, td, input: hours, spare: true };
   }
 
   // Kirjoitus Agiledayn omien kenttien ja kommenttidialogin kautta.

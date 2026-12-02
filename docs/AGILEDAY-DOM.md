@@ -20,9 +20,9 @@ before a larger change to the time card or My hours is always welcome, but not e
 | Dependency | Used by |
 |---|---|
 | `data-testid` values `project-row`, `task-row` on time card rows | accordion, drag-clone, plain-task-names, merge-task-rows, lock-unplanned, demo-mode, billable-colors, repeat-task |
-| Chip text `Unplanned` (any case) in a project row's first cell; button text `Add task` | lock-unplanned, repeat-task |
+| Chip text `Unplanned` (any case) in a project row's first cell; button text `Add task` | lock-unplanned, repeat-task, merge-task-rows |
 | `data-testid` prefix `input-` on hour inputs | accordion, drag-clone, plain-task-names, merge-task-rows |
-| Task picker `[data-testid^="task-autocomplete-"]` on task rows, its `input` value being the task name | plain-task-names, merge-task-rows, billable-colors, repeat-task |
+| Task picker `[data-testid^="task-autocomplete-"]` on task rows, its `input` value being the task name; on rows of submitted entries there is no picker and the name is the text of the row's first cell | plain-task-names, merge-task-rows, billable-colors, repeat-task, unsubmitted, demo-mode |
 | Task picker menu: MUI Autocomplete options `[role="option"]` in the listbox named by the `input`'s `aria-controls` | repeat-task |
 | `data-testid` `total-YYYY-MM-DD` on summary row cells | sticky-totals, day-colors, accordion |
 | Summary cell structure: one wrapper element whose first two children are *Reported* and *Flex*, as `h:mm` or `-` | day-colors |
@@ -33,7 +33,7 @@ before a larger change to the time card or My hours is always welcome, but not e
 | My hours MUI DataGrid: `role`, `aria-level`, `data-id`, `data-field`; `aria-expanded` on the group row's expand button in the tree column; field names `__tree_data_group__`, `date`, `project`, `task`, `description`; a header title starting with *Actual* | my-hours, demo-mode |
 | Time card: the hour cell component's props `hour` (`id`, `minutes`, `status`, `description`), `timeCardRowId` and `updateHours`, reached through React fiber props | unsubmitted |
 | Week status chip outside the table (`Unsubmitted`, `Submitted`, `Approved`, …) next to the `Submit` button | unsubmitted, accordion |
-| Time card: an object with a boolean `billable` (or `isBillable`, 0/1 accepted) in the React fiber props of the components between a task row's task picker `input` and its `tr` (up to four components above the `tr`) | billable-colors |
+| Time card: the task row component's props `row.row.task.billable` (five components above the `tr`), or another object with a boolean `billable` / `isBillable` in the fiber props between the row's first cell and up to six components above the `tr` | billable-colors |
 | My hours: DataGrid `apiRef` and the date range picker's `onChange`/`onAccept`, reached through React fiber props | my-hours |
 
 The React fiber rows are the ones we know are fragile. The My hours one has DOM
@@ -154,7 +154,9 @@ Shows the task name as plain text on task rows that have hours this week.
 - The next sibling `svg` of that parent (the *Comment required* icon) is dimmed and
   placed right after the name.
 - A picker that has focus is left alone, so choosing a task is not interrupted.
-- Health check: task rows contain a task picker with an `input`.
+- Rows of submitted entries have no picker: Agileday already shows the name as text.
+- Health check: when the table has hour inputs and a task row has a picker, it has an
+  `input`.
 
 ### agileday-merge-task-rows
 
@@ -162,12 +164,26 @@ Shows the task rows of the same task within a project as one row, and a day's se
 entries in a dialog. **Changes data**, always through Agileday's own UI.
 
 - Rows in document order: `tr[data-testid="project-row"]` starts a project,
-  `tr[data-testid="task-row"]` rows below it are grouped by the value of
-  `[data-testid^="task-autocomplete-"] input`. Only rows with at least one non-empty
-  `input[data-testid^="input-"]` are merged; the rest stay visible and serve as free
-  slots for new entries. A row containing the focused element is never hidden.
-- Day columns are matched by `cellIndex` across the group's rows. The hours input's
-  `aria-label` (`Hours for 13 Oct 2026`) gives the date shown in the dialog.
+  `tr[data-testid="task-row"]` rows below it are grouped by the task name: the value of
+  `[data-testid^="task-autocomplete-"] input`, or on rows without a picker (submitted
+  entries) the text of the first cell (`data-pj-task-orig` from demo-mode wins). Rows
+  with at least one non-empty `input[data-testid^="input-"]` are merged; empty rows of
+  a task that has hours are hidden too and serve as free slots for new entries. A row
+  containing the focused element is never hidden.
+- Day columns are matched by `cellIndex` across the group's rows. The date shown in the
+  dialog is the `YYYY-MM-DD` suffix of the hours input's `data-testid` (the input's
+  `aria-label`, `Hours: <task>, <customer> / <project>, …, Tuesday, 1 December 2026`,
+  is not used).
+- Opening: a capture-phase `pointerdown` on an hour cell of a named task row opens the
+  dialog (`click` is not fired for disabled inputs), and the following `click` is
+  stopped. Only trusted events with the primary button and without Alt are taken;
+  the script's own clicks while saving pass through.
+- New row: the project row's `button` whose text contains `add task` (not one with
+  `pj-unplanned-addtask`) is clicked; the new row is the task row that was not there
+  before, has a picker `input` and no hours (waited up to 4 s). The task is selected as
+  in repeat-task: native `value` setter + `input` event, then a click on the matching
+  `[role="option"]` in the listbox named by `aria-controls`. While saving, `body` has
+  the class `pj-merge-saving`, which repeat-task respects.
 - Hours are parsed as `h:mm` or a decimal (`1,5` / `1.5`).
 - Comments are read from `button[aria-label="Edit description"] svg[aria-label]`.
 - The merged row's total cell is recognised by its text `h:mm h`; the cell(s) between
@@ -179,8 +195,9 @@ entries in a dialog. **Changes data**, always through Agileday's own UI.
   `blur()`); a comment via the cell's comment button and the comment dialog, the same
   way as drag-clone. While saving, the hidden rows are shown so that the comment dialog
   has a visible anchor.
-- Health check: task rows contain a task picker with an `input`. At runtime it reports
-  a problem if the comment button, the dialog or its save button cannot be found.
+- Health check: some task row has a name (picker or text). At runtime it reports a
+  problem if the comment button, the dialog or its save button, the *Add task* button,
+  the new row or the task option cannot be found.
 
 ### agileday-lock-unplanned
 
@@ -209,14 +226,14 @@ changes. **Changes data** when reverting, always through Agileday's own UI.
   placeholder `hour` with `minutes` 0 and status `NEW`; only entries with minutes are
   used. An entry's own `status` (`SUBMITTED`) only means it is saved, so it is not used.
 - The date of a cell is the `YYYY-MM-DD` suffix of the input's `data-testid`; the week is
-  identified by its earliest date. The day label comes from the input's `aria-label`
-  (`Hours for 20 Oct 2026`).
+  identified by its earliest date. The day label is formatted from that date.
 - Week status: a `.MuiChip-root` outside the table whose text is `Unsubmitted`,
   `Submitted`, `Approved`, etc. A snapshot is saved when the same week has shown a
   non-unsubmitted status for over 1.5 s, and when a `Submit` button outside the table is
   clicked (capture phase, before Agileday handles it).
 - Customer and project names come from the project row (same structure as demo-mode),
-  the task name from the task picker's `input`.
+  the task name from the task picker's `input`, or the first cell's text on rows
+  without a picker.
 - Reverting: hours as in drag-clone, comments through the cell's
   `button[aria-label="Edit description"]` and the comment dialog. A deleted entry is
   written to the empty cell of the same `timeCardRowId` (or, for older snapshots, the
@@ -228,10 +245,13 @@ changes. **Changes data** when reverting, always through Agileday's own UI.
 Marks billable and non-billable task rows on the time card.
 
 - Task rows `tr[data-testid="task-row"]`; the task name is the value of the
-  `[data-testid^="task-autocomplete-"] input`. Rows without a name are skipped.
-- Billable setting: from the task picker's `input`, walks up the React fiber
-  (`__reactFiber$…`) through the task row's `tr` and at most four components above it,
-  and takes the first props object (or a plain object up to two levels inside the props,
+  `[data-testid^="task-autocomplete-"] input`, or the first cell's text on rows without a
+  picker. Rows without a name are skipped.
+- Billable setting: from the task picker's `input` (or the first element in the first
+  cell), walks up the React fiber (`__reactFiber$…`) through the task row's `tr` and at
+  most six components above it. In each props object it first checks
+  `row.row.task` / `row.task` (the row component, five levels above the `tr`), then
+  takes the first props object (or a plain object up to two levels inside the props,
   arrays skipped) with a boolean `billable` or `isBillable`. It stops there because the
   table's props contain every row.
 - Fallback: a task name matching `non-billable`, `nonbillable` or `non billable`
@@ -252,7 +272,9 @@ through Agileday's own task picker.
 
 - A capture-phase `click` listener on `document` reacts to a `button` inside
   `tr[data-testid="project-row"]` whose text contains `add task` (case-insensitive).
-  A button with the class `pj-unplanned-addtask` (lock-unplanned) is ignored.
+  A button with the class `pj-unplanned-addtask` (lock-unplanned) is ignored, and so is
+  any click while `body` has the class `pj-merge-saving` (merge-task-rows adds the row
+  and selects the task itself).
 - The project's rows are the following `tr[data-testid="task-row"]` siblings up to the
   next project row. The new row is the one that was not there before the click, has a
   task picker `[data-testid^="task-autocomplete-"] input` and has no hours in its
@@ -326,6 +348,10 @@ Replaces names with placeholders for screen recordings (Ctrl+Alt+D or `#pj-demo`
   is kept).
 - Task names drawn by plain-task-names: reads `data-pj-task-text`, writes the
   replacement to `data-pj-demo-text`, which CSS shows instead in demo mode.
+- Task names Agileday shows as text (rows of submitted entries: a `task-row` whose first
+  cell has no task picker): the real name is stored in `data-pj-task-orig` on the cell,
+  and the text node is replaced. Other scripts read `data-pj-task-orig` so that rows of
+  the same task still match in demo mode.
 - Comment fields `[role="presentation"] textarea:not([aria-hidden])` (Agileday's
   comment dialog) and `.pj-merge-dialog textarea`: the DOM `value` is replaced without
   firing events, so React keeps the real value. If a re-render restores the real value,

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Agileday: billable- ja non-billable-taskit väreillä
 // @namespace    alfameCom.agileday-tampermonkey-scripts
-// @version      0.1.0
+// @version      0.1.2
 // @description  Time card: non-billable-taskin rivi saa oranssin reunan, sävyn ja €-kieltomerkin, billable-taskin rivi turkoosin reunan. Tieto taskin billable-asetuksesta, varalla taskin nimestä ("… - nonbillable").
 // @match        https://*.agileday.io/*
 // @grant        none
@@ -31,7 +31,8 @@
   // rivin komponenttien propseissa (Autocompleten value, rivin task tms.).
   // Haetaan tuntisolun/valitsimen fiberistä ylöspäin taskirivin tr:ään ja
   // muutama taso sen yli, ei pidemmälle: taulukon propseissa on kaikki rivit.
-  const ABOVE_ROW = 4;
+  // Rivikomponentti (props.row.row.task) on viisi tasoa tr:n yläpuolella.
+  const ABOVE_ROW = 6;
 
   function fiberOf(el) {
     const key = el && Object.keys(el).find((k) => k.startsWith('__reactFiber$'));
@@ -54,6 +55,11 @@
   // syvältä, taulukoita ei käydä läpi).
   function findInProps(props) {
     if (!plain(props)) return null;
+    // Tunnettu paikka: rivikomponentin row.row.task (myös valikottomilla riveillä).
+    for (const task of [props.row?.row?.task, props.row?.task]) {
+      const b = plain(task) ? billableOf(task) : null;
+      if (b != null) return { billable: b, task };
+    }
     const own = billableOf(props);
     if (own != null && ('name' in props || 'id' in props)) return { billable: own, task: props };
     for (const v of Object.values(props)) {
@@ -69,8 +75,20 @@
     return null;
   }
 
+  // Agileday näyttää lähetettyjen rivien taskin pelkkänä tekstinä ilman
+  // valikkoa; silloin nimi on rivin ensimmäisen solun teksti. Demotilassa
+  // agileday-demo-mode jättää oikean nimen attribuuttiin data-pj-task-orig.
+  function taskNameOf(tr) {
+    const v = tr.querySelector(`${PICKER} input`)?.value.trim();
+    if (v) return v;
+    const cell = tr.cells[0];
+    if (!cell || cell.querySelector(PICKER)) return '';
+    return (cell.getAttribute('data-pj-task-orig') || cell.textContent).replace(/\u200b/g, '').trim();
+  }
+
   function fromProps(tr) {
-    const start = tr.querySelector(`${PICKER} input`) || tr.querySelector('input') || tr;
+    // Valikoton (lähetetty) rivi: aloitetaan nimisolun ensimmäisestä elementistä.
+    const start = tr.querySelector(`${PICKER} input`) || tr.cells[0]?.querySelector('*') || tr.querySelector('input') || tr;
     let above = -1;
     for (let f = fiberOf(start), d = 0; f && d < 60; f = f.return, d++) {
       if (f.stateNode === tr) above = 0;
@@ -138,7 +156,7 @@
     let rows = 0;
     let hits = 0;
     for (const tr of document.querySelectorAll(ROW)) {
-      const name = tr.querySelector(`${PICKER} input`)?.value.trim() || '';
+      const name = taskNameOf(tr);
       if (!name) { set(tr, ATTR, null); set(tr, SRC, null); continue; }
       rows++;
       const hit = fromProps(tr);

@@ -60,7 +60,7 @@ misbehaves, disable it in Tampermonkey and Agileday is back to normal.
 | `agileday-drag-clone` | Alt-drag a time entry (with its comment) to another day of the same task; Alt shows a × that clears a cell. | [install](https://raw.githubusercontent.com/alfameCom/agileday-tampermonkey-scripts/main/agileday-drag-clone.user.js) |
 | `agileday-accordion` | Collapsible project groups (projects without hours start closed), collapsible Submit/Agent bars, dismissible freeze notice. | [install](https://raw.githubusercontent.com/alfameCom/agileday-tampermonkey-scripts/main/agileday-accordion.user.js) |
 | `agileday-plain-task-names` | Task rows with hours this week show the task name as plain text instead of a dropdown. | [install](https://raw.githubusercontent.com/alfameCom/agileday-tampermonkey-scripts/main/agileday-plain-task-names.user.js) |
-| `agileday-merge-task-rows` | Shows the rows of the same task as one row; several entries on one day appear as a sum with a count and open in a dialog for editing. | [install](https://raw.githubusercontent.com/alfameCom/agileday-tampermonkey-scripts/main/agileday-merge-task-rows.user.js) |
+| `agileday-merge-task-rows` | Shows the rows of the same task as one row; clicking a day opens its entries in a dialog, where a new entry gets its own row with the same task automatically. | [install](https://raw.githubusercontent.com/alfameCom/agileday-tampermonkey-scripts/main/agileday-merge-task-rows.user.js) |
 | `agileday-lock-unplanned` | Locks projects without an allocation (*UNPLANNED*): no hours can be entered and no tasks added. | [install](https://raw.githubusercontent.com/alfameCom/agileday-tampermonkey-scripts/main/agileday-lock-unplanned.user.js) |
 | `agileday-unsubmitted` | On an *UNSUBMITTED* week, shows what has changed since the last submit (new, changed, deleted entries) and reverts changes; otherwise shows what Submit will send. | [install](https://raw.githubusercontent.com/alfameCom/agileday-tampermonkey-scripts/main/agileday-unsubmitted.user.js) |
 | `agileday-billable-colors` | Marks non-billable tasks (orange edge and tint, a "no €" sign) and billable tasks (teal edge) so they are not mixed up. | [install](https://raw.githubusercontent.com/alfameCom/agileday-tampermonkey-scripts/main/agileday-billable-colors.user.js) |
@@ -192,16 +192,22 @@ that hides it. Hiding is temporary: reloading the page brings the notice back.
 
 ![The day's entries as separate items, each with hours and a comment](img/time-card-merge-task-rows-dialog.png)
 
-- Clicking such a cell opens a dialog with the entries as separate items: edit the
-  hours and comment, **×** removes an entry (*Poista kirjaus* = "Remove entry"), and
-  **+ Lisää kirjaus** ("Add entry") adds one. **Tallenna** ("Save", or Cmd/Ctrl+Enter)
-  writes the changes into Agileday's own fields and comment dialog one at a time;
-  **Peruuta** ("Cancel") or **Esc** discards them. *Yhteensä* = "Total".
+- **Clicking an hour cell of a task row opens a dialog** with that day's entries, also
+  for a day with one entry or none (an empty day opens with a new entry ready). The
+  entries are separate items: edit the hours and comment, **×** removes an entry
+  (*Poista kirjaus* = "Remove entry"), and **+ Lisää kirjaus** ("Add entry") adds one.
+  **Tallenna** ("Save", Enter in an hours field, or Cmd/Ctrl+Enter) writes the changes
+  into Agileday's own fields and comment dialog one at a time; **Peruuta** ("Cancel") or
+  **Esc** discards them. *Yhteensä* = "Total".
+- **Alt+click** goes straight to Agileday's own field, and moving between cells with the
+  keyboard (Tab) works as before. Cells of submitted entries open the dialog too, with
+  the entries read-only.
 - A new entry goes into a free cell of one of the task's rows. If every row already has
-  an entry on that day, *Lisää kirjaus* is greyed out and its tooltip explains why: add
-  the same task again with the project's **Add task** button. The new row stays a normal
-  row until you type hours into it, and is merged after that.
-- A day with a single entry works as before.
+  an entry on that day, saving adds a new row with the project's **Add task**, selects
+  the same task on it and writes the entry there; you never need to pick the task
+  yourself. In a project locked by `agileday-lock-unplanned`, no row can be added.
+- When a task has hours, its rows without hours are hidden (for example the row left
+  over after removing an entry). The dialog uses them first for new entries.
 - The row's weekly total is the sum of all merged rows. The merged row's trash icon is
   hidden, because it would only delete one of the rows.
 - Locked entries (e.g. the previous month) are shown in the dialog but cannot be
@@ -272,7 +278,8 @@ that hides it. Hiding is temporary: reloading the page brings the notice back.
   page (no network requests). If it cannot be found, a task whose name contains
   *nonbillable* or *non-billable* is marked non-billable, and the sign gets a dashed
   outline.
-- Rows without a selected task are left unmarked.
+- Rows of submitted entries, where Agileday shows the task as plain text instead of a
+  dropdown, are marked too. Rows without a task are left unmarked.
 
 ### agileday-repeat-task
 
@@ -378,8 +385,9 @@ Agileday support. **Ctrl+Alt+D** toggles it, or add `#pj-demo` to the end of the
 - Values are recognised from the *My hours* table and from the time card's project
   rows (customer and project). On other pages, only values already seen there are
   replaced.
-- Time card task names are replaced when `agileday-plain-task-names` shows them as
-  text. A task name inside the dropdown (a row without hours) stays real.
+- Time card task names are replaced when they are shown as text: by
+  `agileday-plain-task-names`, or by Agileday itself on rows of submitted entries. A task
+  name inside the dropdown (a row without hours) stays real.
 - Comments are replaced in Agileday's comment dialog and in the
   `agileday-merge-task-rows` dialog. Only the displayed text changes: an entry you do
   not edit is saved with its real comment. If you edit a comment in demo mode, what you

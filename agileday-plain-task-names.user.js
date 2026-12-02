@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Agileday: taskien nimet pelkkänä tekstinä
 // @namespace    alfameCom.agileday-tampermonkey-scripts
-// @version      0.2.0
+// @version      0.2.2
 // @description  Time reporting: taskirivillä, jolla on viikon aikana tunteja, taskin pudotusvalikko korvautuu pelkällä nimellä
 // @match        https://*.agileday.io/*
 // @grant        none
@@ -23,7 +23,11 @@
   const health = pjHealth('agileday-plain-task-names', {
     checks: {
       'taskin valinta taskiriveillä (tr[data-testid="task-row"] [data-testid^="task-autocomplete-"])': () =>
-        pjHealth.tableHasInputs() ? !!document.querySelector(`${ROW} ${PICKER} input`) : null,
+        // Valikottomat rivit Agileday näyttää jo itse tekstinä; tarkistettavaa
+        // on vain, jos taulukossa on tuntikenttiä ja jokin valikkorivi.
+        pjHealth.tableHasInputs() && document.querySelector(`${ROW} input[data-testid^="input-"]`)
+          ? (document.querySelector(`${ROW} ${PICKER}`) ? !!document.querySelector(`${ROW} ${PICKER} input`) : null)
+          : null,
     },
   });
 

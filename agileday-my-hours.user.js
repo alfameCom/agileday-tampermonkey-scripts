@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Agileday: My hours -taulukon parannukset
 // @namespace    alfameCom.agileday-tampermonkey-scripts
-// @version      0.7.2
+// @version      0.7.3
 // @description  Time reporting / My hours: pikavalinnat Today, Last work day ja Current week, kaikki ryhmät auki tai kiinni yhdellä napilla, omat ryhmittelyt (päivä, projekti…) lajittelulla ja suodatuksella, allokaation nollarivit piiloon, sarakeleveydet pysyvät ja sarakkeita voi piilottaa ja järjestää
 // @match        https://*.agileday.io/*
 // @grant        none

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Agileday: kuluva päivä, tuntivärit ja tulevat päivät
 // @namespace    alfameCom.agileday-tampermonkey-scripts
-// @version      0.2.0
+// @version      0.2.1
 // @description  Time reporting: korostaa kuluvan päivän sarakkeen, värittää Reported hours- ja Flex time -arvot ja himmentää tulevat päivät
 // @match        https://*.agileday.io/*
 // @grant        none

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Agileday: projektit ja alapalkit haitareiksi
 // @namespace    alfameCom.agileday-tampermonkey-scripts
-// @version      0.5.1
+// @version      0.5.2
 // @description  Time reporting: projektiryhmät avautuvat ja sulkeutuvat, tunnittomat ovat oletuksena kiinni; Submit- ja Agent-palkki ovat kiinni, kun viikko ei ole UNSUBMITTED; jäädytysilmoituksen voi sulkea
 // @match        https://*.agileday.io/*
 // @grant        none

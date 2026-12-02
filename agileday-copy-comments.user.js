@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Agileday: kommenttikuplan kopiointi oikealla klikillä
 // @namespace    alfameCom.agileday-tampermonkey-scripts
-// @version      0.2.1
+// @version      0.2.2
 // @description  Time reporting: oikea klikkaus tuntisolun kommenttikuplaan kopioi kommentin leikepöydälle ja näyttää sen toastissa
 // @match        https://*.agileday.io/*
 // @grant        GM_setClipboard

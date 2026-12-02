@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Agileday: mitä Submit lähettää
 // @namespace    alfameCom.agileday-tampermonkey-scripts
-// @version      0.3.1
+// @version      0.3.4
 // @description  Time reporting: UNSUBMITTED-viikolla näyttää, mitä on muuttunut edellisen lähetyksen jälkeen (uudet, muutetut ja poistetut kirjaukset) ja palauttaa ne, tai näyttää mitä Submit lähettää
 // @match        https://*.agileday.io/*
 // @grant        none
@@ -109,6 +109,15 @@
 
   const fmt = (min) => `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')}`;
   const dateOf = (input) => (/(\d{4}-\d{2}-\d{2})$/.exec(input.dataset.testid || '') || [])[1] || '';
+  // Päivä näytettäväksi ("ti 1.12.2026") tuntikentän data-testid:n päivämäärästä.
+  // (Kentän aria-label on nykyään "Hours: task, asiakas / projekti, …, Tuesday,
+  // 1 December 2026", joten sitä ei käytetä.)
+  function dayLabel(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+    if (!m) return '';
+    const d = new Date(+m[1], m[2] - 1, +m[3]);
+    return `${['su', 'ma', 'ti', 'ke', 'to', 'pe', 'la'][d.getDay()]} ${+m[3]}.${+m[2]}.${m[1]}`;
+  }
 
   function projectInfo(pr) {
     const [head, sub] = pr?.cells[0]?.firstElementChild?.children || [];
@@ -116,6 +125,17 @@
       customer: head?.firstElementChild?.textContent.trim() || '',
       project: sub?.querySelector('p > button')?.textContent.trim() || '',
     };
+  }
+
+  // Agileday näyttää lähetettyjen rivien taskin pelkkänä tekstinä ilman
+  // valikkoa; silloin nimi on rivin ensimmäisen solun teksti. Demotilassa
+  // agileday-demo-mode jättää oikean nimen attribuuttiin data-pj-task-orig.
+  function taskNameOf(tr) {
+    const v = tr.querySelector(`${PICKER} input`)?.value.trim();
+    if (v) return v;
+    const cell = tr.cells[0];
+    if (!cell || cell.querySelector(PICKER)) return '';
+    return (cell.getAttribute('data-pj-task-orig') || cell.textContent).replace(/\u200b/g, '').trim();
   }
 
   // Viikon kirjaukset (vain tunnilliset) ja viikon tunniste (aikaisin päivä).
@@ -128,7 +148,7 @@
     let ok = false;
     for (const tr of document.querySelectorAll(`${PROJECT}, ${ROW}`)) {
       if (tr.matches(PROJECT)) { pr = tr; continue; }
-      const task = tr.querySelector(`${PICKER} input`)?.value.trim() || '';
+      const task = taskNameOf(tr);
       const info = projectInfo(pr);
       for (const input of tr.querySelectorAll(INPUT)) {
         const date = dateOf(input);
@@ -144,7 +164,7 @@
         entries.push({
           id: hour.id, rowId, date, minutes: hour.minutes, description: (hour.description || '').trim(),
           task, ...info,
-          day: (input.getAttribute('aria-label') || '').replace(/^Hours for\s*/i, ''),
+          day: dayLabel(date),
           td,
         });
       }

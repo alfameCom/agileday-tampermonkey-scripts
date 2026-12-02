@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Agileday: uudelle riville edellisen rivin task
 // @namespace    alfameCom.agileday-tampermonkey-scripts
-// @version      0.1.3
+// @version      0.1.6
 // @description  Time reporting: Add task -napilla lisätty rivi saa valmiiksi saman taskin kuin sen yläpuolinen rivi
 // @match        https://*.agileday.io/*
 // @grant        none
@@ -24,8 +24,8 @@
 
   const health = pjHealth('agileday-repeat-task', {
     checks: {
-      'taskin valinta taskiriveillä (tr[data-testid="task-row"] [data-testid^="task-autocomplete-"])': () =>
-        pjHealth.tableHasInputs() ? !!document.querySelector(`${ROW} ${PICKER} input`) : null,
+      'taskin nimi taskiriveillä (valikko [data-testid^="task-autocomplete-"] tai teksti)': () =>
+        pjHealth.tableHasInputs() ? [...document.querySelectorAll(ROW)].some((tr) => taskNameOf(tr)) : null,
     },
   });
 
@@ -40,11 +40,22 @@
   }
 
   const pickerInput = (tr) => tr.querySelector(`${PICKER} input`);
+
+  // Agileday näyttää lähetettyjen rivien taskin pelkkänä tekstinä ilman
+  // valikkoa; silloin nimi on rivin ensimmäisen solun teksti. Demotilassa
+  // agileday-demo-mode jättää oikean nimen attribuuttiin data-pj-task-orig.
+  function taskNameOf(tr) {
+    const v = tr.querySelector(`${PICKER} input`)?.value.trim();
+    if (v) return v;
+    const cell = tr.cells[0];
+    if (!cell || cell.querySelector(PICKER)) return '';
+    return (cell.getAttribute('data-pj-task-orig') || cell.textContent).replace(/\u200b/g, '').trim();
+  }
   // Uusi rivi on aina tyhjä. Jos Agileday piirtää olemassa olevan rivin
   // uudelleen, sen tunteja sisältävää riviä ei saa tulkita uudeksi.
   const isEmpty = (tr) => [...tr.querySelectorAll('input[data-testid^="input-"]')]
     .every((i) => !i.value.trim());
-  const taskName = (tr) => pickerInput(tr)?.value.trim() || '';
+  const taskName = (tr) => taskNameOf(tr);
 
   // Projektin taskirivit: projektirivin jälkeiset sisarrivit seuraavaan projektiriviin asti.
   function projectRows(pr) {
@@ -144,6 +155,8 @@
     if (!pr || !isAddTask(btn)) return;
     // agileday-lock-unplanned estää Add taskin UNPLANNED-projekteissa; silloin ei tehdä mitään.
     if (btn.classList.contains('pj-unplanned-addtask')) { log('Add task on lukittu'); return; }
+    // agileday-merge-task-rows lisää rivin itse ja valitsee sille taskin.
+    if (document.body.classList.contains('pj-merge-saving')) { log('merge-task-rows tallentaa'); return; }
     log('Add task klikattu');
     // Annetaan Agiledayn käsitellä klikkaus ensin.
     setTimeout(() => safeAfterAddTask(pr), 0);

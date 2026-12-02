@@ -39,7 +39,7 @@ Every script follows the same shape:
 (function () {
   'use strict';
   const DEBUG = false;
-  const health = pjHealth('<name>', { checks: { /* … */ } });
+  const health = pjHealth('<name>', { checks: { /* … */ } }); // also registers <name> and its version in window.pjScripts
   // styles, then a run() that is safe to call any number of times,
   // then a MutationObserver that schedules run()
 })();

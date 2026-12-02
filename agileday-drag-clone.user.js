@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Agileday: tuntikirjauksen kloonaus raahaamalla
 // @namespace    alfameCom.agileday-tampermonkey-scripts
-// @version      0.5.1
+// @version      0.5.2
 // @description  Time reporting: Alt pohjassa raahaa tuntisolun toiseen saman taskin soluun (tunnit ja kommentti kopioituvat) tai tyhjennä solu ×-napista
 // @match        https://*.agileday.io/*
 // @grant        none

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Agileday: demotila videoita varten
 // @namespace    alfameCom.agileday-tampermonkey-scripts
-// @version      0.4.1
+// @version      0.4.3
 // @description  Ctrl+Alt+D tai #pj-demo: henkilön, asiakkaiden, projektien, taskien ja kuvausten nimet korvataan geneerisillä, jotta näkymästä voi tallentaa videon
 // @match        https://*.agileday.io/*
 // @grant        none
@@ -21,7 +21,12 @@
   // (::before). Demotilassa näytetään sen sijaan DEMO_ATTR.
   const TASK_ATTR = 'data-pj-task-text';
   const DEMO_ATTR = 'data-pj-demo-text';
+  // Agiledayn omalla tekstinä näytetyllä taskin nimellä oikea nimi jää tähän,
+  // jotta muut skriptit (merge-task-rows, billable-colors) tunnistavat rivit.
+  const ORIG_ATTR = 'data-pj-task-orig';
   const DEBUG = false;
+  // Palautenappia varten (agileday-feedback); muut skriptit rekisteröityvät pj-healthissa.
+  try { (window.pjScripts ||= {})['agileday-demo-mode'] = GM_info?.script?.version || '?'; } catch { /* ei rekisteriä */ }
 
   const PERSON = 'Jane Doe';
   const DESCRIPTIONS = [
@@ -181,6 +186,23 @@
     }
   }
 
+  // Lähetettyjen rivien taskin nimen Agileday näyttää tekstinä ilman valikkoa.
+  function processPlainTaskNames() {
+    for (const tr of document.querySelectorAll('tr[data-testid="task-row"]')) {
+      const cell = tr.cells[0];
+      if (!cell || cell.querySelector('[data-testid^="task-autocomplete-"]')) continue;
+      const nodes = textNodes(cell).filter((n) => n.data.replace(/\u200b/g, '').trim());
+      if (!nodes.length) continue;
+      const shown = nodes.map((n) => n.data).join('').replace(/\u200b/g, '').trim();
+      // Uudelleenpiirto palauttaa oikean nimen: talteen ennen korvaamista.
+      if (!fakes.has(shown) && cell.getAttribute(ORIG_ATTR) !== shown) cell.setAttribute(ORIG_ATTR, shown);
+      const real = cell.getAttribute(ORIG_ATTR);
+      if (!real) continue;
+      setText(nodes[0], fake('task', real));
+      for (const n of nodes.slice(1)) if (n.data) n.data = '';
+    }
+  }
+
   // Kommenttikentät: Agiledayn kommenttidialogi ja agileday-merge-task-rowsin
   // ikkuna. Vain näkyvä arvo vaihdetaan, ilman input-tapahtumaa, joten React ja
   // ikkuna pitävät oikean kommentin: muokkaamaton kirjaus tallentuu oikeana.
@@ -207,6 +229,7 @@
     processCells();
     processProjectRows();
     processTaskNames();
+    processPlainTaskNames();
     processComments();
     processAll();
     // Omat muutokset eivät käynnistä uutta kierrosta.
