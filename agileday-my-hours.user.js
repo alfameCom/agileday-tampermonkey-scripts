@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Agileday: My hours -taulukon parannukset
 // @namespace    alfameCom.agileday-tampermonkey-scripts
-// @version      0.6.0
-// @description  Time reporting / My hours: pikavalinnat Today, Last work day ja Current week, kaikki ryhmät auki tai kiinni yhdellä napilla, omat ryhmittelyt (päivä, projekti…) lajittelulla ja suodatuksella, sarakeleveydet pysyvät ja sarakkeita voi piilottaa ja järjestää
+// @version      0.7.2
+// @description  Time reporting / My hours: pikavalinnat Today, Last work day ja Current week, kaikki ryhmät auki tai kiinni yhdellä napilla, omat ryhmittelyt (päivä, projekti…) lajittelulla ja suodatuksella, allokaation nollarivit piiloon, sarakeleveydet pysyvät ja sarakkeita voi piilottaa ja järjestää
 // @match        https://*.agileday.io/*
 // @grant        none
 // @require      https://raw.githubusercontent.com/alfameCom/agileday-tampermonkey-scripts/main/lib/pj-health.js
@@ -16,10 +16,16 @@
 
   const GRID = '.MuiDataGrid-root';
   const SCROLLER = '.MuiDataGrid-virtualScroller';
-  // Ryhmärivillä on aria-expanded; avausnappi on sen ensimmäinen nappi.
-  // Kirjausriveillä (lehdet) aria-expandedia ei ole.
-  const GROUP_ROW = '[role="row"][aria-expanded]';
-  const LEAF_ROW = '.MuiDataGrid-row[role="row"]:not([aria-expanded])';
+  // Ryhmärivin tunnistaa avausnapista: puusarakkeen nappi, jolla on
+  // aria-expanded ("Expand row" / "Collapse row"). Vanhemmassa Agiledayssa
+  // aria-expanded oli rivillä itsellään, joten molemmat kelpaavat.
+  // Kirjausriveillä (lehdet) kumpaakaan ei ole.
+  const TOGGLE = '[data-field="__tree_data_group__"] button[aria-expanded]';
+  const GROUP_ROW = `[role="row"][aria-expanded], .MuiDataGrid-row[role="row"]:has(${TOGGLE})`;
+  const LEAF_ROW = `.MuiDataGrid-row[role="row"]:not([aria-expanded]):not(:has(${TOGGLE}))`;
+  const toggleOf = (row) => row.querySelector(TOGGLE) || row.querySelector('button');
+  const isExpanded = (row) =>
+    (row.getAttribute('aria-expanded') ?? row.querySelector(TOGGLE)?.getAttribute('aria-expanded')) === 'true';
   const HEADER = '[role="columnheader"][data-field]';
   const SEPARATOR = '.MuiDataGrid-columnSeparator--resizable';
   // Puusarake (Employee) pitää ryhmien nuolet, sitä ei voi piilottaa.
@@ -29,6 +35,8 @@
   const COLS_CLS = 'pj-cols-btn';
   const GROUP_CLS = 'pj-group-btn';
   const QUICK_CLS = 'pj-quick-range';
+  const ZERO_CLS = 'pj-zero-btn';
+  const BAR_CLS = 'pj-mh-bar';
   const DEBUG = false;
 
   // Omat ryhmittelyt: sarakkeiden data-fieldit ylimmästä tasosta alkaen.
@@ -53,16 +61,20 @@
       'aikavälikenttä (input, jossa pp/kk/vvvv)': () => !!dateInput(),
       'sarakeotsikot ([role="columnheader"][data-field])': () =>
         document.querySelector(GRID) ? !!document.querySelector(HEADER) : null,
-      'ryhmärivit ([role="row"][aria-expanded])': () =>
+      'ryhmärivit (puusarakkeen avausnappi button[aria-expanded])': () =>
         document.querySelector(`${GRID} [role="row"]`) ? !!document.querySelector(GROUP_ROW) : null,
     },
   });
 
   const style = document.createElement('style');
   style.textContent = `
-    button.${EXPAND_CLS}, button.${COLS_CLS}, button.${GROUP_CLS}, button.${QUICK_CLS} { white-space: nowrap; gap: 6px; }
+    button.${EXPAND_CLS}, button.${COLS_CLS}, button.${GROUP_CLS}, button.${QUICK_CLS}, button.${ZERO_CLS} { white-space: nowrap; gap: 6px; }
     button.${EXPAND_CLS}[data-busy], button.${GROUP_CLS}[data-busy] { opacity: .6; cursor: progress; }
     .pj-mh-icon { width: 18px; height: 18px; flex: none; }
+    /* Nappirivi ja sen ja Dates-kentän yhteinen rivi rivittyvät, eivätkä
+       napit puristu kaksiriviseksi tai jää näkymän ulkopuolelle. */
+    .${BAR_CLS} { flex-wrap: wrap !important; row-gap: 8px; min-width: 0; }
+    .${BAR_CLS} > button { flex-shrink: 0 !important; white-space: nowrap !important; }
     .pj-mh-menu {
       position: fixed; z-index: 1500; min-width: 220px; padding: 6px 0;
       background: #fff; color: rgba(0, 0, 0, .87); border-radius: 8px;
@@ -155,18 +167,19 @@
   const ICON_COLLAPSE = 'M7 4l5 5 5-5M7 20l5-5 5 5';
   const ICON_COLS = 'M4 5h16v14H4zM9.5 5v14M14.5 5v14';
   const ICON_GROUP = 'M4 6h16M8 12h12M8 18h12M4 12h.01M4 18h.01';
+  const ICON_ZERO = 'M4 5h16l-6 8v6l-4-2v-4z';
 
   // ---- Asetukset ----
 
   // { widths: { field: px }, hidden: [field], titles: { field: otsikko }, grouping,
-  //   order: [field], sort: { field, dir: 1 | -1 } | null }
+  //   order: [field], sort: { field, dir: 1 | -1 } | null, showZero }
   function load() {
     let s = {};
     try { s = JSON.parse(localStorage.getItem(STORE) || '{}'); } catch { /* oletukset */ }
     return {
       widths: s.widths || {}, hidden: s.hidden || [], titles: s.titles || {},
       grouping: GROUPINGS.some((g) => g.key === s.grouping) ? s.grouping : 'agileday',
-      order: s.order || [], sort: s.sort || null,
+      order: s.order || [], sort: s.sort || null, showZero: !!s.showZero,
     };
   }
   let cfg = load();
@@ -200,7 +213,7 @@
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   function groupRows(expanded) {
-    return [...document.querySelectorAll(`${GROUP_ROW}[aria-expanded="${expanded}"]`)];
+    return [...document.querySelectorAll(GROUP_ROW)].filter((r) => isExpanded(r) === expanded);
   }
 
   async function clickAll(expand) {
@@ -218,7 +231,7 @@
         // Sulkiessa alhaalta ylös, jolloin syvimmät suljetaan ensin.
         for (const r of expand ? todo : todo.reverse()) {
           clicked.add(r.dataset.id);
-          r.querySelector('button')?.click();
+          toggleOf(r)?.click();
         }
         if (DEBUG) console.log('[pj-myhours] klikattu', todo.length);
         waited = 0;
@@ -480,6 +493,13 @@
       (rec[f] || '').toLocaleLowerCase('fi').includes(q.trim().toLocaleLowerCase('fi')));
   }
 
+  // Agileday lisää 0:00-rivin ("No reported hours" / "Allocated time without
+  // recorded hours") jokaiselle allokaatiolle, jolle päivänä ei ole kirjausta.
+  // Tunnistus tuntiarvosta, koska tekstit riippuvat kielestä.
+  function isZero(rec, hrs) {
+    return !!hrs && /^-?0+:00$/.test((rec[hrs] || '').trim());
+  }
+
   // Oletuksena päivämäärän mukaan; muuten valittu sarake, tunnit ja päivät
   // arvoina, muut tekstinä.
   function compareRows(hrs) {
@@ -514,7 +534,9 @@
     const g = grouping();
     const cols = ordered(data.fields).filter((f) => !cfg.hidden.includes(f));
     const hrs = hoursField();
-    const leaves = data.rows.filter(matchesFilters).sort(compareRows(hrs));
+    const leaves = data.rows
+      .filter((r) => (cfg.showZero || !isZero(r, hrs)) && matchesFilters(r))
+      .sort(compareRows(hrs));
 
     // Kohdistus säilyy suodatuskentässä, vaikka taulukko piirretään uudelleen.
     const active = document.activeElement?.closest?.('.pj-mh-view tr.pj-filter') ? document.activeElement : null;
@@ -994,22 +1016,33 @@
   function runButtons() {
     const anchor = anchorButton();
     if (!anchor) return;
+    for (const el of [anchor.parentElement, anchor.parentElement?.parentElement]) {
+      if (el && el !== document.body && !el.classList.contains(BAR_CLS)) el.classList.add(BAR_CLS);
+    }
 
     let exp = document.querySelector(`button.${EXPAND_CLS}`);
     let grp = document.querySelector(`button.${GROUP_CLS}`);
     let cols = document.querySelector(`button.${COLS_CLS}`);
+    let zero = document.querySelector(`button.${ZERO_CLS}`);
     if (!exp || exp.previousElementSibling !== anchor || grp?.previousElementSibling !== exp ||
-        cols?.previousElementSibling !== grp) {
+        cols?.previousElementSibling !== grp || zero?.previousElementSibling !== cols) {
       exp?.remove();
       grp?.remove();
       cols?.remove();
+      zero?.remove();
       exp = makeButton(anchor, EXPAND_CLS, null, '', '',
         health.guard('laajennus', () => toggleAll(exp.dataset.expand === '1')));
       grp = makeButton(anchor, GROUP_CLS, ICON_GROUP, 'Ryhmittely', 'Valitse, miten kirjaukset ryhmitellään',
         () => (menu?.dataset.for?.includes(GROUP_CLS) ? closeMenu() : groupingMenu(grp)));
       cols = makeButton(anchor, COLS_CLS, ICON_COLS, 'Sarakkeet', 'Piilota tai näytä sarakkeita',
         () => (menu?.dataset.for?.includes(COLS_CLS) ? closeMenu() : columnsMenu(cols)));
-      anchor.after(exp, grp, cols);
+      zero = makeButton(anchor, ZERO_CLS, ICON_ZERO, '', '', health.guard('nollarivit', () => {
+        cfg.showZero = !cfg.showZero;
+        save();
+        renderView();
+        runButtons();
+      }));
+      anchor.after(exp, grp, cols, zero);
     }
 
     const open = allOpen();
@@ -1022,11 +1055,20 @@
     exp.disabled = open === null;
     const label = customActive() ? `Ryhmittely: ${grouping().label}` : 'Ryhmittely';
     if (grp.lastChild?.textContent !== label) grp.lastChild.textContent = label;
+
+    // Vain omassa näkymässä; Agiledayn gridin rivejä ei piiloteta.
+    // style.display, koska Agiledayn napin luokka ohittaa hidden-attribuutin.
+    zero.style.display = customActive() ? '' : 'none';
+    const hrs = data && hoursField();
+    const n = hrs ? data.rows.filter((r) => isZero(r, hrs)).length : 0;
+    const zeroLabel = `${cfg.showZero ? 'Piilota' : 'Näytä'} nollarivit (${n})`;
+    if (zero.lastChild?.textContent !== zeroLabel) zero.lastChild.textContent = zeroLabel;
+    zero.title = 'Allokaatiot, joille ei ole kirjattu tunteja (No reported hours, 0:00)';
   }
 
   function run() {
     if (!onMyHours()) {
-      document.querySelectorAll(`button.${EXPAND_CLS}, button.${COLS_CLS}, button.${GROUP_CLS}, button.${QUICK_CLS}`)
+      document.querySelectorAll(`button.${EXPAND_CLS}, button.${COLS_CLS}, button.${GROUP_CLS}, button.${QUICK_CLS}, button.${ZERO_CLS}`)
         .forEach((b) => b.remove());
       closeMenu();
       leaveView();

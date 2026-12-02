@@ -30,7 +30,8 @@ misbehaves, disable it in Tampermonkey and Agileday is back to normal.
     [merge-task-rows](#agileday-merge-task-rows) ·
     [lock-unplanned](#agileday-lock-unplanned) ·
     [unsubmitted](#agileday-unsubmitted) ·
-    [billable-colors](#agileday-billable-colors)
+    [billable-colors](#agileday-billable-colors) ·
+    [repeat-task](#agileday-repeat-task)
   - My hours: [my-hours](#agileday-my-hours)
   - Anywhere: [demo-mode](#agileday-demo-mode)
 - [When something stops working](#when-something-stops-working)
@@ -63,7 +64,8 @@ misbehaves, disable it in Tampermonkey and Agileday is back to normal.
 | `agileday-lock-unplanned` | Locks projects without an allocation (*UNPLANNED*): no hours can be entered and no tasks added. | [install](https://raw.githubusercontent.com/alfameCom/agileday-tampermonkey-scripts/main/agileday-lock-unplanned.user.js) |
 | `agileday-unsubmitted` | On an *UNSUBMITTED* week, shows what has changed since the last submit (new, changed, deleted entries) and reverts changes; otherwise shows what Submit will send. | [install](https://raw.githubusercontent.com/alfameCom/agileday-tampermonkey-scripts/main/agileday-unsubmitted.user.js) |
 | `agileday-billable-colors` | Marks non-billable tasks (orange edge and tint, a "no €" sign) and billable tasks (teal edge) so they are not mixed up. | [install](https://raw.githubusercontent.com/alfameCom/agileday-tampermonkey-scripts/main/agileday-billable-colors.user.js) |
-| `agileday-my-hours` | *My hours* tab: quick date ranges, expand/collapse all, custom grouping with sorting and filters, persistent column widths, column hiding and ordering. | [install](https://raw.githubusercontent.com/alfameCom/agileday-tampermonkey-scripts/main/agileday-my-hours.user.js) |
+| `agileday-repeat-task` | A row added with *Add task* gets the same task as the row above it, instead of whatever task Agileday picks. | [install](https://raw.githubusercontent.com/alfameCom/agileday-tampermonkey-scripts/main/agileday-repeat-task.user.js) |
+| `agileday-my-hours` | *My hours* tab: quick date ranges, expand/collapse all, custom grouping with sorting and filters, hidden zero-hour allocation rows, persistent column widths, column hiding and ordering. | [install](https://raw.githubusercontent.com/alfameCom/agileday-tampermonkey-scripts/main/agileday-my-hours.user.js) |
 | `agileday-demo-mode` | Replaces names, customers, projects, tasks and descriptions with generic ones for screen recordings (Ctrl+Alt+D). | [install](https://raw.githubusercontent.com/alfameCom/agileday-tampermonkey-scripts/main/agileday-demo-mode.user.js) |
 
 All scripts except `agileday-demo-mode` load the shared helper
@@ -272,6 +274,17 @@ that hides it. Hiding is temporary: reloading the page brings the notice back.
   outline.
 - Rows without a selected task are left unmarked.
 
+### agileday-repeat-task
+
+*Add task* adds a new row to the project, and Agileday picks some task for it. This
+script switches the new row to the same task as the row above it (or the project's last
+row, if the new row is at the top).
+
+- The task is chosen from Agileday's own task menu. If the menu has no unambiguous match,
+  the selection is cancelled and the health check reports it.
+- Only an empty new row is filled: a row that has hours never gets its task changed.
+- Does nothing in a project locked by `agileday-lock-unplanned`.
+
 ### agileday-my-hours
 
 The **My hours** tab of Time reporting (`/hours?tab=hoursActuals`).
@@ -321,6 +334,12 @@ with one of:
   Filters are not saved.
 
   ![Grouping by day, Description filtered with "we"](img/my-hours-filters.png)
+
+**Show / Hide zero rows** (*Näytä / Piilota nollarivit*). Agileday adds a 0:00 row
+("No reported hours", "Allocated time without recorded hours") for every allocation that
+has no hours on that day. In the custom grouping these rows are hidden by default. The
+button shows how many there are, and the choice is saved. The button is not shown with
+Agileday's default table.
 
 **Columns** (*Sarakkeet*). A menu with a checkbox for every column. Unchecking hides the
 column, also in the custom grouping table. The *Employee* column cannot be hidden, as it

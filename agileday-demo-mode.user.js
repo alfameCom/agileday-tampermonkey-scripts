@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Agileday: demotila videoita varten
 // @namespace    alfameCom.agileday-tampermonkey-scripts
-// @version      0.4.0
+// @version      0.4.1
 // @description  Ctrl+Alt+D tai #pj-demo: henkilön, asiakkaiden, projektien, taskien ja kuvausten nimet korvataan geneerisillä, jotta näkymästä voi tallentaa videon
 // @match        https://*.agileday.io/*
 // @grant        none
@@ -120,8 +120,10 @@
     if (field === 'task') return 'task';
     if (field === 'description') return 'description';
     if (field !== '__tree_data_group__') return null;
+    // Ryhmärivin tunnistaa avausnapista (aria-expanded napissa); vanhemmassa
+    // Agiledayssa aria-expanded oli rivillä itsellään.
     const row = cell.closest('[role="row"]');
-    if (!row?.hasAttribute('aria-expanded')) return null;
+    if (!row?.hasAttribute('aria-expanded') && !cell.querySelector('button[aria-expanded]')) return null;
     return { 1: 'person', 2: 'customer-project', 3: 'task' }[row.getAttribute('aria-level')] || null;
   }
 

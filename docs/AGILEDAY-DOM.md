@@ -19,17 +19,18 @@ before a larger change to the time card or My hours is always welcome, but not e
 
 | Dependency | Used by |
 |---|---|
-| `data-testid` values `project-row`, `task-row` on time card rows | accordion, drag-clone, plain-task-names, merge-task-rows, lock-unplanned, demo-mode, billable-colors |
-| Chip text `Unplanned` (any case) in a project row's first cell; button text `Add task` | lock-unplanned |
+| `data-testid` values `project-row`, `task-row` on time card rows | accordion, drag-clone, plain-task-names, merge-task-rows, lock-unplanned, demo-mode, billable-colors, repeat-task |
+| Chip text `Unplanned` (any case) in a project row's first cell; button text `Add task` | lock-unplanned, repeat-task |
 | `data-testid` prefix `input-` on hour inputs | accordion, drag-clone, plain-task-names, merge-task-rows |
-| Task picker `[data-testid^="task-autocomplete-"]` on task rows, its `input` value being the task name | plain-task-names, merge-task-rows, billable-colors |
+| Task picker `[data-testid^="task-autocomplete-"]` on task rows, its `input` value being the task name | plain-task-names, merge-task-rows, billable-colors, repeat-task |
+| Task picker menu: MUI Autocomplete options `[role="option"]` in the listbox named by the `input`'s `aria-controls` | repeat-task |
 | `data-testid` `total-YYYY-MM-DD` on summary row cells | sticky-totals, day-colors, accordion |
 | Summary cell structure: one wrapper element whose first two children are *Reported* and *Flex*, as `h:mm` or `-` | day-colors |
 | Day columns aligned by `cellIndex` across all rows of the time card table, header row included | day-colors |
 | Comment button `button[aria-label="Edit description"]` in hour cells; its `svg` has an `aria-label` **with the comment text** when the cell has a comment, and none when it is empty | copy-comments, drag-clone, merge-task-rows |
 | Comment dialog: a `textarea` inside a `[role="presentation"]` modal root, saved with a button labelled *Update* (or *Save*) | drag-clone, merge-task-rows, demo-mode |
 | Button labels `Submit`, `Current month`, `Current year`; text `Agent`; chip text `UNSUBMITTED`; the word *freeze*/*frozen* in the freeze notice | sticky-totals, accordion, my-hours |
-| My hours MUI DataGrid: `role`, `aria-expanded`, `aria-level`, `data-id`, `data-field`; field names `__tree_data_group__`, `date`, `project`, `task`, `description`; a header title starting with *Actual* | my-hours, demo-mode |
+| My hours MUI DataGrid: `role`, `aria-level`, `data-id`, `data-field`; `aria-expanded` on the group row's expand button in the tree column; field names `__tree_data_group__`, `date`, `project`, `task`, `description`; a header title starting with *Actual* | my-hours, demo-mode |
 | Time card: the hour cell component's props `hour` (`id`, `minutes`, `status`, `description`), `timeCardRowId` and `updateHours`, reached through React fiber props | unsubmitted |
 | Week status chip outside the table (`Unsubmitted`, `Submitted`, `Approved`, …) next to the `Submit` button | unsubmitted, accordion |
 | Time card: an object with a boolean `billable` (or `isBillable`, 0/1 accepted) in the React fiber props of the components between a task row's task picker `input` and its `tr` (up to four components above the `tr`) | billable-colors |
@@ -244,6 +245,26 @@ Marks billable and non-billable task rows on the time card.
 - Health check: at least one task row with a selected task has the billable setting in
   its props.
 
+### agileday-repeat-task
+
+Gives a row added with *Add task* the same task as the row above it. **Changes data**,
+through Agileday's own task picker.
+
+- A capture-phase `click` listener on `document` reacts to a `button` inside
+  `tr[data-testid="project-row"]` whose text contains `add task` (case-insensitive).
+  A button with the class `pj-unplanned-addtask` (lock-unplanned) is ignored.
+- The project's rows are the following `tr[data-testid="task-row"]` siblings up to the
+  next project row. The new row is the one that was not there before the click, has a
+  task picker `[data-testid^="task-autocomplete-"] input` and has no hours in its
+  `input[data-testid^="input-"]` fields. It is waited for up to 3 s.
+- The task name is the picker `input`'s value on the nearest row above with a task
+  (fallback: the project's last named row).
+- Selection: native `value` setter + `input` event on the picker, then a click on the
+  `[role="option"]` whose text equals the name (or the only one containing it) in the
+  listbox named by `aria-controls` (fallback: any `[role="listbox"]`). With no match:
+  `Escape` and `blur`, which restores Agileday's own choice.
+- Health check: task rows have a task picker `input` (when the table has inputs).
+
 ### agileday-my-hours
 
 Quick ranges, expand/collapse all, custom grouping with sorting and filters, persistent
@@ -252,10 +273,14 @@ column widths, column hiding and order, on the My hours tab.
 - **Placement:** buttons found by exact text `Current month` (quick ranges go before it)
   and `Current year` (the other buttons go after it). The new buttons copy the anchor's
   `className` to look like MUI buttons.
-- **Grid:** `.MuiDataGrid-root`, `.MuiDataGrid-virtualScroller`. Group rows
-  `[role="row"][aria-expanded]` with `aria-level`, leaf rows
-  `.MuiDataGrid-row[role="row"]:not([aria-expanded])`, row id `data-id`. The first
-  `button` in a group row is the expand toggle. Cells `[role="gridcell"][data-field]`.
+- **Grid:** `.MuiDataGrid-root`, `.MuiDataGrid-virtualScroller`. A group row is a
+  `.MuiDataGrid-row[role="row"]` (level in `aria-level`) whose tree cell has the expand
+  toggle `[data-field="__tree_data_group__"] button[aria-expanded]` (labelled *Expand
+  row* / *Collapse row*); leaf rows have no such button. Older Agileday versions put
+  `aria-expanded` on the row itself, which is still accepted. Row id `data-id`. Cells
+  `[role="gridcell"][data-field]`.
+- **Zero rows:** a row whose hours cell is `0:00` counts as a zero-hour allocation row;
+  the texts (*No reported hours* …) are not used because they depend on the language.
 - **Headers:** `[role="columnheader"][data-field]`, title
   `.MuiDataGrid-columnHeaderTitle`, resize handle
   `.MuiDataGrid-columnSeparator--resizable`. The hours column is the one whose title
@@ -291,8 +316,9 @@ column widths, column hiding and order, on the My hours tab.
 Replaces names with placeholders for screen recordings (Ctrl+Alt+D or `#pj-demo`).
 
 - My hours grid cells `[role="gridcell"][data-field]` with `data-field` `project`,
-  `task`, `description` and `__tree_data_group__`. For the tree column the row's
-  `aria-level` decides the kind: `1` person, `2` *Customer · Project* (split on
+  `task`, `description` and `__tree_data_group__`. A tree cell counts only on a group
+  row (expand button `button[aria-expanded]` in the cell, or `aria-expanded` on the row
+  in older Agileday versions), and the row's `aria-level` decides the kind: `1` person, `2` *Customer · Project* (split on
   `' · '`), `3` task.
 - Time card project rows `tr[data-testid="project-row"]`: in the first cell's first
   element, the first child of its first child is the customer name, and the
