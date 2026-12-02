@@ -4,7 +4,9 @@ Bug reports, fixes and new scripts are welcome.
 
 ## Reporting a problem
 
-[Open an issue](https://github.com/alfameCom/agileday-tampermonkey-scripts/issues) and include:
+The easiest way is the **Palaute** tab of `agileday-feedback` on the right edge of
+Agileday: it opens a new issue with the details below already filled in. Otherwise
+[open an issue](https://github.com/alfameCom/agileday-tampermonkey-scripts/issues) and include:
 
 - the script name and its version (Tampermonkey dashboard),
 - the text of the yellow health notice, if one appeared,

@@ -33,7 +33,7 @@ misbehaves, disable it in Tampermonkey and Agileday is back to normal.
     [billable-colors](#agileday-billable-colors) ·
     [repeat-task](#agileday-repeat-task)
   - My hours: [my-hours](#agileday-my-hours)
-  - Anywhere: [demo-mode](#agileday-demo-mode)
+  - Anywhere: [demo-mode](#agileday-demo-mode) · [feedback](#agileday-feedback)
 - [When something stops working](#when-something-stops-working)
 - [Updates](#updates)
 - [License](#license)
@@ -67,6 +67,7 @@ misbehaves, disable it in Tampermonkey and Agileday is back to normal.
 | `agileday-repeat-task` | A row added with *Add task* gets the same task as the row above it, instead of whatever task Agileday picks. | [install](https://raw.githubusercontent.com/alfameCom/agileday-tampermonkey-scripts/main/agileday-repeat-task.user.js) |
 | `agileday-my-hours` | *My hours* tab: quick date ranges, expand/collapse all, custom grouping with sorting and filters, hidden zero-hour allocation rows, persistent column widths, column hiding and ordering. | [install](https://raw.githubusercontent.com/alfameCom/agileday-tampermonkey-scripts/main/agileday-my-hours.user.js) |
 | `agileday-demo-mode` | Replaces names, customers, projects, tasks and descriptions with generic ones for screen recordings (Ctrl+Alt+D). | [install](https://raw.githubusercontent.com/alfameCom/agileday-tampermonkey-scripts/main/agileday-demo-mode.user.js) |
+| `agileday-feedback` | A *Palaute* ("Feedback") tab on the right edge that opens a new GitHub issue in this repository, filled in with the installed scripts and versions, health notices and browser. | [install](https://raw.githubusercontent.com/alfameCom/agileday-tampermonkey-scripts/main/agileday-feedback.user.js) |
 
 All scripts except `agileday-demo-mode` load the shared helper
 [`lib/pj-health.js`](lib/pj-health.js), which warns you when Agileday's page has changed
@@ -396,6 +397,31 @@ Agileday support. **Ctrl+Alt+D** toggles it, or add `#pj-demo` to the end of the
 > Demo mode only masks what is **visible on the page**. Real data is still present in
 > network responses (browser developer tools), in some tooltips and in input field
 > values. Do not rely on it for anything beyond screen recordings.
+
+### agileday-feedback
+
+A vertical **Palaute** ("Feedback") tab on the right edge of every Agileday page opens a
+small form for reporting a problem or an idea.
+
+![The feedback form: type, title, description, technical details and the public-issue reminder](img/feedback.png)
+
+- Choose the type: **Vika** ("Bug"), **Toive** ("Idea") or **Muu** ("Other"), and write a
+  title and a description.
+- **Liitä tekniset tiedot** ("Attach technical details", on by default) adds the page
+  (for example *Time card* or *My hours*), your browser, the userscript manager and its
+  version, whether demo mode is on, the installed Agileday scripts with their versions,
+  and the health notices. **Näytä liitettävät tiedot** ("Show the details") shows exactly
+  what will be attached.
+- **Avaa GitHubissa** ("Open in GitHub") opens a new issue in this repository, already
+  filled in. You review and submit it on GitHub, so you need a GitHub account.
+- **The issue is public.** The form reminds you not to write customer, project or
+  person names. It never attaches your organisation's address, page content or the text
+  of runtime errors (which could contain names); for health notices it attaches only
+  the missing element or the place of the error.
+- The script versions come from `lib/pj-health.js`, which every script loads;
+  `agileday-demo-mode` registers itself.
+- **Esc** or **Peruuta** ("Cancel") closes the form; what you typed is kept until you send
+  it or reload the page.
 
 ## When something stops working
 

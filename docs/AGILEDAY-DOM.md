@@ -361,6 +361,22 @@ Replaces names with placeholders for screen recordings (Ctrl+Alt+D or `#pj-demo`
   before paint. Outside the grid, only values already seen in the grid are replaced.
 - No health checks.
 
+### agileday-feedback
+
+A *Palaute* tab that opens a pre-filled GitHub issue. Reads no Agileday data.
+
+- Page name from `location.pathname` (the `/xx-XX` locale prefix removed) and the `tab`
+  query parameter; the host is never used.
+- Health notices: the text of `#pj-health li`; for runtime errors (`virhe kohdassa
+  <place>: <message>`) only the place is kept.
+- Installed scripts: `window.pjScripts` (`{ name: version }`), filled by
+  `lib/pj-health.js` from each script's `GM_info.script.version`, and by demo-mode and
+  feedback themselves.
+- Opens `https://github.com/alfameCom/agileday-tampermonkey-scripts/issues/new` with
+  `title` and `body` query parameters in a new tab (a navigation, not a network request
+  from the page).
+- Adds `#pj-feedback-tab` and `#pj-feedback`; no storage.
+
 ## Storage keys
 
 All keys start with `pj-`.
